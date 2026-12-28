@@ -1,12 +1,16 @@
 <resources>
     <string name="app_name">拷贝Lite</string>
     <!-- 以下 URL 仅作静态后备；运行时由 UrlManager 动态探测并覆盖 -->
-    <string name="web_home">https://www.copy20.com</string>
-    <string name="web_home_www">https://www.copy20.com</string>
-    <string name="web_comic_detail_pc">https://www.copy20.com/comic</string>
+    <string name="web_home">https://www.copy5000.com</string>
+    <string name="web_home_www">https://www.copy5000.com</string>
+    <string name="web_comic_detail_pc">https://www.copy5000.com/comic</string>
     <string name="pc_ua">Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/86.0.4240.75 Safari/537.36 Edg/86.0.622.38</string>
 
     <string name="blocked_ad">已屏蔽其他网站页面</string>
+    <string name="settings">设置</string>
+    <string name="my_downloads">我的下载</string>
+    <string name="offline_hint">当前无网络，可点悬浮的设置按钮进入「我的下载」离线阅读</string>
+    <string name="download_this_comic">下载本漫画</string>
     <string name="loading">加载中…</string>
     <string name="vol_turn_off">音量翻页关</string>
     <string name="vol_turn_on">音量翻页开</string>

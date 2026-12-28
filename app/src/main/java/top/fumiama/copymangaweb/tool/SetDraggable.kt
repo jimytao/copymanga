@@ -1,64 +1,60 @@
 package top.fumiama.copymangaweb.tool
 
 import android.annotation.SuppressLint
-import android.content.Context
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import kotlin.math.abs
 
+/**
+ * 拖动 [handle] 时移动 [moved]。用 translation 而非 layout()，
+ * 这样父布局重新布局（进度条、下载按钮显隐）后位置不会被还原。
+ */
 class SetDraggable {
-    private var screenWidth = 0
-    private var screenHeight = 0
-    fun with(context: Context): SetDraggable {
-        val dm = context.resources.displayMetrics
-        screenWidth = dm.widthPixels
-        screenHeight = dm.heightPixels
-        return this
-    }
-
     @SuppressLint("ClickableViewAccessibility")
-    fun onto(target: View) {
-        var lastX = 0
-        var lastY = 0
-        var firstX = 0
-        var firstY = 0
-        target.post { target.setOnTouchListener { v: View, event: MotionEvent ->
-            when (event.action) {
+    fun onto(handle: View, moved: View = handle) {
+        val slop = ViewConfiguration.get(handle.context).scaledTouchSlop
+        var lastX = 0f
+        var lastY = 0f
+        var firstX = 0f
+        var firstY = 0f
+        var dragging = false
+        handle.setOnTouchListener { v, event ->
+            when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    lastX = event.rawX.toInt()
-                    lastY = event.rawY.toInt()
-                    firstX = lastX
-                    firstY = lastY
+                    firstX = event.rawX
+                    firstY = event.rawY
+                    lastX = firstX
+                    lastY = firstY
+                    dragging = false
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    val dx = event.rawX.toInt() - lastX
-                    val dy = event.rawY.toInt() - lastY
-                    var left = v.left + dx
-                    var top = v.top + dy
-                    var right = v.right + dx
-                    var bottom = v.bottom + dy
-                    if (left < 0) {
-                        left = 0
-                        right = left + v.width
+                    if (!dragging && (abs(event.rawX - firstX) > slop || abs(event.rawY - firstY) > slop)) {
+                        dragging = true
+                        v.isPressed = false
+                        v.cancelLongPress()
                     }
-                    if (right > screenWidth) {
-                        right = screenWidth
-                        left = right - v.width
+                    if (dragging) {
+                        moveTo(moved, moved.translationX + event.rawX - lastX, moved.translationY + event.rawY - lastY)
                     }
-                    if (top < 0) {
-                        top = 0
-                        bottom = top + v.height
-                    }
-                    if (bottom > screenHeight) {
-                        bottom = screenHeight
-                        top = bottom - v.height
-                    }
-                    v.layout(left, top, right, bottom)
-                    lastX = event.rawX.toInt()
-                    lastY = event.rawY.toInt()
+                    lastX = event.rawX
+                    lastY = event.rawY
                 }
             }
-            abs(firstX - lastX) > 3 || abs(firstY - lastY) > 3      // 移动微小则判断为点击
-        } }
+            dragging    // 未越过触摸阈值视为点击，交还给按钮自身处理
+        }
+        // 按钮组变高或屏幕旋转后，保证仍在可视范围内
+        moved.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
+            moveTo(view, view.translationX, view.translationY)
+        }
     }
+
+    private fun moveTo(view: View, x: Float, y: Float) {
+        val parent = view.parent as? View ?: return
+        view.translationX = clamp(x, -view.left, parent.width - view.right)
+        view.translationY = clamp(y, -view.top, parent.height - view.bottom)
+    }
+
+    private fun clamp(value: Float, min: Int, max: Int): Float =
+        value.coerceIn(min.toFloat(), maxOf(min, max).toFloat())
 }

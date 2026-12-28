@@ -12,6 +12,8 @@ import java.net.URL
 
 object UrlManager {
     val candidates = listOf(
+        "https://www.copy5000.com",
+        "https://www.copy7000.com",
         "https://www.copy3000.com",
         "https://www.2026copy.com",
         "https://www.copy4000.com",
@@ -48,9 +50,11 @@ object UrlManager {
     )
 
     private val descriptors = listOf(
-        SourceDescriptor("https://www.copy3000.com", "copy3000", "中国大陆推荐"),
+        SourceDescriptor("https://www.copy5000.com", "copy5000", "官方最新·大陆推荐"),
+        SourceDescriptor("https://www.copy7000.com", "copy7000", "官方分享地址"),
+        SourceDescriptor("https://www.copy3000.com", "copy3000", "大陆备用"),
         SourceDescriptor("https://www.2026copy.com", "2026copy", "大陆备用"),
-        SourceDescriptor("https://www.copy4000.com", "copy4000", "大陆无障碍"),
+        SourceDescriptor("https://www.copy4000.com", "copy4000", "大陆备用"),
         SourceDescriptor("https://www.mangacopy.com", "mangacopy", "国际线路"),
     )
 
@@ -68,7 +72,12 @@ object UrlManager {
 
     fun init(context: Context) {
         val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-        val manual = prefs.getString(KEY_MANUAL_OVERRIDE_URL, null)
+        var manual = prefs.getString(KEY_MANUAL_OVERRIDE_URL, null)
+        if (manual != null && manual !in candidates) {
+            // 手动选过的源已下线：退回自动模式，避免一直卡在死链上
+            prefs.edit().remove(KEY_MANUAL_OVERRIDE_URL).apply()
+            manual = null
+        }
         val cached = manual ?: prefs.getString(KEY_ACTIVE_URL, null)
         if (cached != null) {
             activeUrl = cached
@@ -199,6 +208,38 @@ object UrlManager {
         )
     }
 
+    /**
+     * 启动时在后台确认当前源仍可用。登录状态按域名保存，换源等于掉登录，
+     * 所以只有当前源连续两次探测失败、且另有可用源时才切换。
+     * @return 切换后的新源；无需切换（含手动模式）时返回 null
+     */
+    suspend fun failoverIfDead(context: Context): String? = coroutineScope {
+        val current = activeUrl
+        if (isManualOverrideEnabled(context) || measureSource(current).success) return@coroutineScope null
+        val metrics = candidates.map { url -> async(Dispatchers.IO) { url to measureSource(url) } }
+            .associate { it.await() }
+        val next = pickFailover(current, metrics) ?: return@coroutineScope null
+        withContext(Dispatchers.Main) {
+            // 探测期间用户可能已在设置里自行换源，以用户的选择为准
+            if (activeUrl != current || isManualOverrideEnabled(context)) return@withContext null
+            activeUrl = next
+            context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_ACTIVE_URL, next)
+                .remove(KEY_LAST_PROBE_SUMMARY)
+                .apply()
+            Log.d(TAG, "failover: $current -> $next")
+            next
+        }
+    }
+
+    /** 当前源可用则返回 null，否则返回其余可用源中最快的一个（没有则为 null） */
+    internal fun pickFailover(current: String, metrics: Map<String, ProbeMetrics>): String? {
+        if (metrics[current]?.success == true) return null
+        return metrics.filter { it.key != current && it.value.success }
+            .minByOrNull { it.value.faviconMs }?.key
+    }
+
     suspend fun probe(context: Context): String = probeDetailed(context).bestUrl
 
     fun markCurrentFailed(context: Context) {
@@ -223,11 +264,15 @@ object UrlManager {
         return try {
             (URL(target).openConnection() as HttpURLConnection).run {
                 requestMethod = method
-                instanceFollowRedirects = true
+                instanceFollowRedirects = false // 只看站点自身的响应，不受图标 CDN 影响
                 connectTimeout = 3000
                 readTimeout = 3000
                 setRequestProperty("User-Agent", "Mozilla/5.0")
                 connect()
+                if (responseCode !in 200..399) {
+                    disconnect()
+                    return Long.MAX_VALUE
+                }
                 if (method == "GET") {
                     BufferedInputStream(inputStream).use { input ->
                         val buffer = ByteArray(256)

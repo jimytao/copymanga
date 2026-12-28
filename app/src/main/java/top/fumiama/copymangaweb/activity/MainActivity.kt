@@ -13,6 +13,7 @@ import android.view.WindowInsets
 import android.view.WindowManager
 import android.webkit.ValueCallback
 import android.webkit.WebView
+import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -90,38 +91,33 @@ class MainActivity: ToolsBoxActivity() {
         }
         if (prefs.getBoolean("hide_status_bar", false)) { isStatusBarHidden = true; toggleStatusBar() }
 
-        toolsBox.netInfo.let {
-            if(it == "无网络" || it == "错误") {
-                setFab2DlList()
-                return@let
-            }
-
-            lifecycleScope.launch {
-                // 首次启动：并发探测最快地址后再加载；后续启动：立即用缓存地址，后台更新
-                if (!UrlManager.hasCachedUrl(this@MainActivity)) {
-                    withContext(Dispatchers.IO) { UrlManager.probe(this@MainActivity) }
-                } else {
-                    UrlManager.init(this@MainActivity)
-                    launch(Dispatchers.IO) { UrlManager.probe(this@MainActivity) }
+        setupWebViews()
+        val netInfo = toolsBox.netInfo
+        if (netInfo == "无网络" || netInfo == "错误") {
+            Toast.makeText(this, R.string.offline_hint, Toast.LENGTH_LONG).show()
+        } else lifecycleScope.launch {
+            if (!UrlManager.hasCachedUrl(this@MainActivity)) {
+                // 首次启动：并发探测最快地址后再加载
+                withContext(Dispatchers.IO) { UrlManager.probe(this@MainActivity) }
+                mBinding.w.loadUrl(UrlManager.activeUrl)
+            } else {
+                // 后续启动：立即用缓存地址；后台确认其仍可用，失效才换源并重新加载
+                UrlManager.init(this@MainActivity)
+                mBinding.w.loadUrl(UrlManager.activeUrl)
+                withContext(Dispatchers.IO) { UrlManager.failoverIfDead(this@MainActivity) }?.let {
+                    loadSource(it)
+                    Toast.makeText(
+                        this@MainActivity,
+                        "原网址无法访问，已切换至 ${UrlManager.getDisplayName(it)}，需重新登录",
+                        Toast.LENGTH_LONG
+                    ).show()
                 }
-
-                WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
-                mBinding.w.apply { post {
-                    setWebViewClient("i.js")
-                    webChromeClient = WebChromeClient()
-                    loadJSInterface(JS())
-                    loadUrl(UrlManager.activeUrl)
-                } }
-
-                mBinding.wh.apply { post {
-                    settings.userAgentString = getString(R.string.pc_ua)
-                    webChromeClient = WebChromeClient()
-                    setWebViewClient("h.js")
-                    loadJSInterface(JSHidden())
-                } }
             }
         }
-        SetDraggable().with(this).onto(mBinding.fab)
+        SetDraggable().apply {
+            onto(mBinding.fabSettings, mBinding.fabGroup)
+            onto(mBinding.fab, mBinding.fabGroup)
+        }
 
         gestureDetector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
             override fun onDoubleTap(e: MotionEvent): Boolean { toggleStatusBar(); return true }
@@ -138,6 +134,27 @@ class MainActivity: ToolsBoxActivity() {
                 }
             }
         })
+    }
+
+    private fun setupWebViews() {
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
+        mBinding.w.apply {
+            setWebViewClient("i.js")
+            webChromeClient = WebChromeClient()
+            loadJSInterface(JS())
+        }
+        mBinding.wh.apply {
+            settings.userAgentString = getString(R.string.pc_ua)
+            webChromeClient = WebChromeClient()
+            setWebViewClient("h.js")
+            loadJSInterface(JSHidden())
+        }
+    }
+
+    /** 换源后立即让两个 WebView 都切到新网址 */
+    fun loadSource(url: String) {
+        loadVisibleUrl(url)
+        loadHiddenUrl(url)
     }
 
     private fun toggleStatusBar() {
@@ -175,7 +192,7 @@ class MainActivity: ToolsBoxActivity() {
         WindowInsetsControllerCompat(window, mBinding.root).isAppearanceLightStatusBars = !enabled
     }
 
-    fun openSettings() { startActivity(Intent(this, SettingsActivity::class.java)) }
+    fun onSettingsFabClicked(v: View) { startActivity(Intent(this, SettingsActivity::class.java)) }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
@@ -221,16 +238,6 @@ class MainActivity: ToolsBoxActivity() {
         json = content
         lifecycleScope.launch {
             withContext(Dispatchers.Main) {
-                mViewModel.showDlList.value = false
-                mViewModel.setFabVisibility(true)
-            }
-        }
-    }
-
-    fun setFab2DlList() {
-        lifecycleScope.launch {
-            withContext(Dispatchers.Main) {
-                mViewModel.showDlList.value = true
                 mViewModel.setFabVisibility(true)
             }
         }
@@ -241,10 +248,10 @@ class MainActivity: ToolsBoxActivity() {
     }
 
     fun onFabClicked(v: View) {
+        // 下载完成通知会直接打开 DlListActivity，需先定位到下载根目录
         DlListActivity.currentDir = getExternalFilesDir("")
         startActivity(
-            Intent(this, (if(mViewModel.showDlList.value == true) DlListActivity::class else DlActivity::class).java)
-                .putExtra("title", "我的下载")
+            Intent(this, DlActivity::class.java).putExtra("title", getString(R.string.my_downloads))
         )
     }
 

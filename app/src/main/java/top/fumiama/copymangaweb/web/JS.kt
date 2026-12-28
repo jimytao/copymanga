@@ -19,10 +19,4 @@ class JS {
     fun hideFab() {
         wm?.get()?.hideFab()
     }
-    @JavascriptInterface
-    fun enterProfile(){
-        wm?.get()?.setFab2DlList()
-    }
-    @JavascriptInterface
-    fun openSettings() { wm?.get()?.openSettings() }
 }

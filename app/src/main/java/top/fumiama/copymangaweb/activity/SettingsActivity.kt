@@ -2,7 +2,9 @@ package top.fumiama.copymangaweb.activity
 
 import android.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import android.content.Intent
 import android.os.Bundle
+import android.view.View
 import android.widget.Button
 import android.widget.CompoundButton
 import android.widget.ImageButton
@@ -38,6 +40,15 @@ class SettingsActivity : AppCompatActivity() {
         p = PropertiesTools(File("$filesDir/settings.properties"))
 
         findViewById<ImageButton>(R.id.btn_back).setOnClickListener { finish() }
+
+        // 我的下载
+        findViewById<View>(R.id.row_downloads).setOnClickListener {
+            DlListActivity.currentDir = getExternalFilesDir("")
+            startActivity(
+                Intent(this, DlListActivity::class.java)
+                    .putExtra("title", getString(R.string.my_downloads))
+            )
+        }
 
         // 夜间模式
         val swDark = findViewById<Switch>(R.id.sw_dark_mode)
@@ -94,10 +105,7 @@ class SettingsActivity : AppCompatActivity() {
                 tvSourceHint.text = buildSourceHint()
                 tvProfileHint.text = buildProfileHint()
                 it.isEnabled = true
-                MainActivity.wm?.get()?.let { ma ->
-                    ma.mBinding.w.post { ma.mBinding.w.loadUrl(best) }
-                    ma.mBinding.wh.post { ma.mBinding.wh.loadUrl(best) }
-                }
+                MainActivity.wm?.get()?.loadSource(best)
                 Toast.makeText(
                     this@SettingsActivity,
                     "已切换至 ${UrlManager.getDisplayName(best)}",
@@ -144,7 +152,7 @@ class SettingsActivity : AppCompatActivity() {
         return if (UrlManager.isManualOverrideEnabled(this)) {
             "当前为手动模式；服务器由你指定，自动检测不会在下次启动时替你换源"
         } else {
-            "当前为自动模式；检测仅按主页延迟从快到慢排序，并自动选择第一名"
+            "当前为自动模式；启动时沿用上次的服务器，仅在它失效时自动更换。点「检测」会改用最快的一个"
         }
     }
 
@@ -185,11 +193,8 @@ class SettingsActivity : AppCompatActivity() {
                 UrlManager.setManualOverride(this, selected.url)
                 tvActiveUrl.text = buildUrlSummary()
                 tvSourceHint.text = buildSourceHint()
-                MainActivity.wm?.get()?.let { ma ->
-                    ma.mBinding.w.post { ma.mBinding.w.loadUrl(selected.url) }
-                    ma.mBinding.wh.post { ma.mBinding.wh.loadUrl(selected.url) }
-                }
-                Toast.makeText(this, "已手动切换至 ${selected.title}", Toast.LENGTH_SHORT).show()
+                MainActivity.wm?.get()?.loadSource(selected.url)
+                Toast.makeText(this, "已手动切换至 ${selected.title}，新网址需重新登录", Toast.LENGTH_SHORT).show()
             }
             .show()
     }
