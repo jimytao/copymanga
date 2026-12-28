@@ -1,18 +1,23 @@
-## Flutter v1.0.19 — 恢复 2026copy.com 备用源线与网络更新
+## Flutter v1.0.20 — 设置入口改为悬浮按钮，新增 copy5000 / copy7000
 
-### ⚡ 线路与域名更新
+### 设置与换源
 
-- **新增与恢复有效源**：
-  - 恢复 `2026copy.com`（`https://www.2026copy.com`，大陆备用）。
-  - 保留 `copy3000.com`（`https://www.copy3000.com`，大陆推荐）。
-  - 保留 `copy4000.com`（`https://www.copy4000.com`，大陆无障碍）。
-  - 保留 `mangacopy.com`（`https://www.mangacopy.com`，国际线路）。
-- **移除失效源**：
-  - 移除重置/失效的 `copymanga.site` 备用线路。
+- **设置入口改为悬浮按钮**：主页常驻齿轮按钮（可拖动），不再往网页「我的」页面里插入设置条目；网址打不开、显示「去登录」时也能进设置换源。
+- **「我的下载」并入设置**：位于设置页第一项；漫画详情页仍会在齿轮下方出现「下载本漫画」按钮。
+- **换源立即生效**：在设置里换源后返回即自动加载，无需重启 App。
+- **失效自动切换**：启动后发现当前源失效（连续两次探测失败）时立即加载新源并提示；此前只记录下来，要等下次启动。
+- 登录状态按网址分别保存，换到新网址后需要重新登录一次。
+
+### 线路更新
+
+- **新增 `copy5000.com`**（`https://www.copy5000.com`）：官网最新公告的大陆访问地址，列为首选候选源。
+- **新增 `copy7000.com`**（`https://www.copy7000.com`）：官网接口给出的分享地址。
+- **继续保留**：`copy3000.com`、`2026copy.com`、`copy4000.com`（大陆备用）、`mangacopy.com`（国际线路）。
+- 应用会自动测速选源，也可在设置中手动指定。
 
 ### 资产
-- Android：`CopyManga-flutter-1.0.19-{abi}.apk`（split-per-abi，推荐 `arm64-v8a`）
-- iOS：`CopyManga-flutter-1.0.19-unsigned.ipa`（Actions 自动构建，需 Sideloadly 等重签侧载）
+- Android：`CopyManga-flutter-1.0.20-{abi}.apk`（split-per-abi，推荐 `arm64-v8a`）
+- iOS：`CopyManga-flutter-1.0.20-unsigned.ipa`（Actions 自动构建，需 Sideloadly 等重签侧载）
 
 ### 版本
-`1.0.19+20`
+`1.0.20+21`

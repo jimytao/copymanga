@@ -2,6 +2,15 @@ import 'package:copymanga_flutter/url_manager.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('copy5000 为首选候选源，且带/不带 www 均允许导航', () {
+    expect(UrlManager.candidates.first, 'https://www.copy5000.com');
+    expect(
+      UrlManager.allowedPrefixes,
+      containsAll(['https://www.copy5000.com', 'https://copy5000.com']),
+    );
+    expect(UrlManager.candidates.toSet().length, UrlManager.candidates.length);
+  });
+
   group('UrlManager Sticky 节点保持逻辑测试', () {
     test('当前节点为最快时，保持使用不切换', () {
       final valid = [

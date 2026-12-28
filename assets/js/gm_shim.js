@@ -23,8 +23,6 @@ if (typeof window.GM === "undefined") {
         window.GM = {
             loadComic: function (url) { call('loadComic', url); },
             hideFab: function () { call('hideFab'); },
-            enterProfile: function () { call('enterProfile'); },
-            openSettings: function () { call('openSettings'); },
             loadChapter: function (result) { call('loadChapter', result); },
             setTitle: function (t) { call('setTitle', t); },
             setFab: function (json) { call('setFab', json); },

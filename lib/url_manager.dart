@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -9,6 +10,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// - 测速校验页面正文，防止过期域名停靠页赢得测速。
 class UrlManager {
   static const candidates = [
+    'https://www.copy5000.com',
+    'https://www.copy7000.com',
     'https://www.copy3000.com',
     'https://www.2026copy.com',
     'https://www.copy4000.com',
@@ -31,6 +34,9 @@ class UrlManager {
 
   /// 启动时若所有源都不可用则为 true（引导离线阅读）
   static bool allSourcesDown = false;
+
+  /// 原源站失效并自动换源时更新为新源；浏览页据此立即重新加载
+  static final ValueNotifier<String?> failedOverTo = ValueNotifier(null);
 
   static String get comicDetailUrl => '$activeUrl/comic';
 
@@ -161,6 +167,7 @@ class UrlManager {
   /// 手动模式：不改 activeUrl。
   /// 自动模式：首次选最快；之后保持已选源，仅失效或明显过慢时换到最快。
   static Future<String> probe() async {
+    final probedUrl = activeUrl;
     final results = await Future.wait(
       candidates.map((url) async => MapEntry(url, await _validate(url))),
     );
@@ -196,7 +203,22 @@ class UrlManager {
       return activeUrl;
     }
 
-    final preferredIdx = valid.indexWhere((e) => e.key == activeUrl);
+    // 探测期间源站已被改动（用户在设置里操作）：以那次选择为准
+    if (activeUrl != probedUrl) return activeUrl;
+
+    var preferredIdx = valid.indexWhere((e) => e.key == activeUrl);
+
+    // 换源等于掉登录：当前源首次探测失败时再确认一次，避免偶发抖动误切
+    if (preferredIdx < 0) {
+      final retryMs = await _validate(activeUrl);
+      if (manualMode || activeUrl != probedUrl) return activeUrl;
+      if (retryMs != null) {
+        valid
+          ..add(MapEntry(activeUrl, retryMs))
+          ..sort((a, b) => a.value.compareTo(b.value));
+        preferredIdx = valid.indexWhere((e) => e.key == activeUrl);
+      }
+    }
 
     // 当前源失效 → 换最快
     if (preferredIdx < 0) {
@@ -204,6 +226,7 @@ class UrlManager {
       activeUrl = best.key;
       await prefs.setString('active_url', activeUrl);
       lastProbeNote = '原源站失效（$prev），已切换至 ${best.key}（${best.value}ms）';
+      failedOverTo.value = activeUrl;
       return activeUrl;
     }
 

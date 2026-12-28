@@ -106,6 +106,9 @@ class _BrowserPageState extends State<BrowserPage> {
   bool _fabDragging = false;
   bool _suppressFabTap = false;
 
+  /// 可见 WebView 当前加载的源站；与 UrlManager.activeUrl 不同即需要重新加载
+  String _loadedSource = UrlManager.activeUrl;
+
   // 状态栏运行时隐藏状态
   bool _statusBarHidden = false;
 
@@ -116,6 +119,7 @@ class _BrowserPageState extends State<BrowserPage> {
     _loadFabOffset();
     AppSettings.darkMode.addListener(_onDarkModeChanged);
     AppSettings.hideStatusBar.addListener(_applyStatusBar);
+    UrlManager.failedOverTo.addListener(_onSourceFailedOver);
     _statusBarHidden = AppSettings.hideStatusBar.value;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _applyStatusBar();
@@ -167,6 +171,51 @@ class _BrowserPageState extends State<BrowserPage> {
         context,
       ).push(MaterialPageRoute(builder: (_) => const DownloadsPage()));
     }
+  }
+
+  // ---- 设置与换源 ----
+
+  /// 悬浮按钮入口：不依赖网页，源站打不开时也能进设置换源。
+  Future<void> _openSettings() async {
+    final before = UrlManager.activeUrl;
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const SettingsPage()));
+    if (!mounted) return;
+    // 后台测速因「过慢」换的源留到下次启动生效，避免打断浏览；
+    // 用户在设置里主动换源则立即加载。
+    if (UrlManager.activeUrl != before || UrlManager.manualMode) {
+      _loadActiveSource();
+    }
+  }
+
+  /// 原源站失效并已自动换源：当前页面是死页，直接加载新源。
+  void _onSourceFailedOver() {
+    if (!mounted || _readerOpen || _pendingOpen) return;
+    if (!_loadActiveSource()) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          '原网址无法访问，已切换至 '
+          '${UrlManager.activeUrl.replaceFirst('https://', '')}，需重新登录',
+        ),
+        duration: const Duration(seconds: 4),
+      ),
+    );
+  }
+
+  /// 让可见 WebView 切到当前源站；已经是该源站则不动，返回是否发生加载。
+  bool _loadActiveSource() {
+    final target = UrlManager.activeUrl;
+    if (target == _loadedSource) return false;
+    setState(() => _loadedSource = target);
+    unawaited(
+      _visibleController?.loadUrl(
+            urlRequest: URLRequest(url: WebUri(target)),
+          ) ??
+          Future.value(),
+    );
+    return true;
   }
 
   // ---- 暗色模式 ----
@@ -395,17 +444,6 @@ try {
       handlerName: 'hideFab',
       callback: (_) {
         if (_fabVisible && mounted) setState(() => _fabVisible = false);
-      },
-    );
-    c.addJavaScriptHandler(handlerName: 'enterProfile', callback: (_) {});
-    c.addJavaScriptHandler(
-      handlerName: 'openSettings',
-      callback: (_) {
-        if (mounted) {
-          Navigator.of(
-            context,
-          ).push(MaterialPageRoute(builder: (_) => const SettingsPage()));
-        }
       },
     );
     c.addJavaScriptHandler(
@@ -779,6 +817,7 @@ try {
   void dispose() {
     AppSettings.darkMode.removeListener(_onDarkModeChanged);
     AppSettings.hideStatusBar.removeListener(_applyStatusBar);
+    UrlManager.failedOverTo.removeListener(_onSourceFailedOver);
     _stallTimer?.cancel();
     _readerLoading.dispose();
     _readerNotifier?.dispose();
@@ -863,7 +902,7 @@ try {
   Widget _buildVisibleWebView() {
     return InAppWebView(
       key: _visibleWebViewKey,
-      initialUrlRequest: URLRequest(url: WebUri(UrlManager.activeUrl)),
+      initialUrlRequest: URLRequest(url: WebUri(_loadedSource)),
       initialSettings: _visibleSettings,
       initialUserScripts: _darkModeInitialScripts,
       onWebViewCreated: (controller) {
@@ -1069,7 +1108,21 @@ try {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      // 设置常驻在上，位置不随下载按钮出现而跳动
+                      Opacity(
+                        opacity: 0.85,
+                        child: FloatingActionButton.small(
+                          heroTag: 'fab_settings',
+                          tooltip: '设置（可拖动）',
+                          onPressed: () {
+                            if (_fabDragging || _suppressFabTap) return;
+                            unawaited(_openSettings());
+                          },
+                          child: const Icon(Icons.settings),
+                        ),
+                      ),
                       if (_fabVisible) ...[
+                        const SizedBox(height: gap),
                         FloatingActionButton.small(
                           heroTag: 'fab_dl',
                           tooltip: '下载本漫画',
@@ -1079,24 +1132,7 @@ try {
                           },
                           child: const Icon(Icons.download),
                         ),
-                        const SizedBox(height: gap),
                       ],
-                      Opacity(
-                        opacity: 0.85,
-                        child: FloatingActionButton.small(
-                          heroTag: 'fab_list',
-                          tooltip: '我的下载（可拖动）',
-                          onPressed: () {
-                            if (_fabDragging || _suppressFabTap) return;
-                            Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => const DownloadsPage(),
-                              ),
-                            );
-                          },
-                          child: const Icon(Icons.folder_open),
-                        ),
-                      ),
                     ],
                   ),
                 ),

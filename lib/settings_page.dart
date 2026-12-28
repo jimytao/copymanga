@@ -9,7 +9,7 @@ import 'image_cache_store.dart';
 import 'settings.dart';
 import 'url_manager.dart';
 
-/// App 扩展设置：外观、阅读、收图速度、源站、缓存。对应原生版 SettingsActivity。
+/// App 设置：我的下载、外观、阅读、收图速度、源站、缓存。对应原生版 SettingsActivity。
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
 
@@ -139,9 +139,19 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('App 扩展设置')),
+      appBar: AppBar(title: const Text('设置')),
       body: ListView(
         children: [
+          ListTile(
+            title: const Text('我的下载'),
+            subtitle: const Text('离线阅读、管理已下载的漫画'),
+            leading: const Icon(Icons.folder_open),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute(builder: (_) => const DownloadsPage())),
+          ),
+          const Divider(),
           const _SectionHeader('外观'),
           SwitchListTile(
             title: const Text('夜间模式'),
@@ -244,7 +254,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
-                      content: Text('已手动切换源站，重启 App 生效'),
+                      content: Text('已切换源站，返回后自动加载；新网址需重新登录'),
                       duration: Duration(seconds: 2),
                     ),
                   );
@@ -295,15 +305,6 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           const Divider(),
           const _SectionHeader('存储'),
-          ListTile(
-            title: const Text('我的下载'),
-            subtitle: const Text('管理、阅读或删除已下载的漫画'),
-            leading: const Icon(Icons.folder_open),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(
-              context,
-            ).push(MaterialPageRoute(builder: (_) => const DownloadsPage())),
-          ),
           ListTile(
             title: const Text('缓存上限'),
             subtitle: Text(
